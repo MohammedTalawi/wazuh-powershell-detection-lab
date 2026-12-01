@@ -204,7 +204,7 @@ Die erneute Dienstprüfung wurde vom Benutzer als erfolgreich bestätigt. Das Da
 
 **Entscheidung:** Eine eigene Windows-VM statt eines physischen Alltagsgeräts ermöglicht besser reproduzierbare Testbedingungen und Snapshots. Die Verbindung zum Manager bleibt im Host-only-Netz.
 
-Für die Erstellung wurde ein wiederverwendbares Bash-Skript `create_vm.sh` (Version 2) eingesetzt. Es prüft Werkzeuge, VM-Namen, ISO, Ressourcen und Host-only-Schnittstelle vor der Erstellung, verwendet eine neue UUID und enthält eine Bereinigung für fehlgeschlagene Erstellungsschritte. Ein absichtlich ausgelöster Fehler zur Prüfung der Bereinigung wurde nicht getestet.
+Für die Erstellung wurde ein wiederverwendbares Bash-Skript [`create_vm.sh`](../scripts/create_vm.sh) (Version 2) eingesetzt. Es prüft Werkzeuge, VM-Namen, ISO, Ressourcen und Host-only-Schnittstelle vor der Erstellung, verwendet eine neue UUID und enthält eine Bereinigung für fehlgeschlagene Erstellungsschritte. Ein absichtlich ausgelöster Fehler zur Prüfung der Bereinigung wurde nicht getestet.
 
 Beim ersten Versuch war die lokal kopierte Skriptdatei unvollständig (u. a. fehlende Variablen und Funktion `fail`). Sie wurde durch die vollständige Datei ersetzt. `bash -n create_vm.sh` war anschließend erfolgreich. Die Ausführung mit `bash create_vm.sh` meldete VirtualBox `7.2.6r172322`.
 
@@ -276,7 +276,7 @@ Invoke-WebRequest -Uri "https://download.sysinternals.com/files/Sysmon.zip" -Out
 Expand-Archive -Path "$env:TEMP\Sysmon.zip" -DestinationPath "C:\Sysmon" -Force
 ```
 
-Die Datei `C:\Sysmon\sysmonconfig.xml` enthält die folgende minimale Konfiguration. Process Creation wird ohne Ausschlussbedingungen erfasst; SHA256 ist der konfigurierte Hashalgorithmus. Die Datenerfassung soll später für Regelsatz A und B gleich bleiben.
+Die Datei `C:\Sysmon\sysmonconfig.xml` enthält die folgende minimale Konfiguration (Repo-Kopie: [`configs/sysmonconfig.xml`](../configs/sysmonconfig.xml)). Process Creation wird ohne Ausschlussbedingungen erfasst; SHA256 ist der konfigurierte Hashalgorithmus. Die Datenerfassung soll später für Regelsatz A und B gleich bleiben.
 
 ```xml
 <Sysmon schemaversion="4.90">
