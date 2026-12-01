@@ -345,3 +345,16 @@ Get-Service -Name WazuhSvc
 3. Softwareversionen, Gast-IP, VM-Konfiguration und einen definierten Snapshot dokumentieren; Zwischenablage nach Bedarf wieder deaktivieren.
 4. Erst danach mit dem Pilottest und dem Vergleich der Regelsätze A/B beginnen. Keine Messwerte für Recall, Precision oder False-Positive-Rate liegen bisher vor.
 
+## 01.12.2026 – Sysmon-Ereignisse im Wazuh-Dashboard nachgewiesen
+
+Der harmlose PowerShell-Test `powershell.exe -NoProfile -Command "Write-Output 'WAZUH-LAB-TEST-001'"` gab die erwartete Markierung aus. `logall` und `logall_json` blieben deaktiviert. Die erste Suche nach der Markierung in Threat Hunting lieferte keine Treffer; daraus lässt sich kein Transportfehler ableiten.
+
+Die anschließende DQL-Abfrage in Threat Hunting → Events ergab am 01.12.2026 um ca. 14:44 Uhr bei einem Zeitraum von 24 Stunden **25 Treffer**:
+
+```text
+agent.name: "WIN-PS-LAB01" AND data.win.system.eventID: "1" AND data.win.system.channel: "Microsoft-Windows-Sysmon/Operational"
+```
+
+Unter den sichtbaren Alerts befanden sich die Standardregeln 92027 (PowerShell process spawned powershell instance, Level 4), 92032 (Level 3), 92052 (Level 4), 92031 (Level 3), 92021 (Level 3) und 92066 (Level 4). Damit ist der Empfang und die Verarbeitung von Sysmon-Process-Create-Ereignissen durch Wazuh bis zum Dashboard nachgewiesen. Die Zuordnung des Alerts 92027 vom 01.12.2026 um 14:36:16.365 zur konkreten Testmarkierung ist noch durch Öffnen des Ereignisses und Prüfung der CommandLine zu bestätigen. Die 25 Treffer sind Alerts, keine vollständige Anzahl aller erzeugten Sysmon-Ereignisse und keine Evaluationsmessung.
+
+Der Screenshot wurde lokal als `05-wazuh-sysmon-alerts.png` vorbereitet; die Bilddatei ist noch nicht im Repository hochgeladen.
