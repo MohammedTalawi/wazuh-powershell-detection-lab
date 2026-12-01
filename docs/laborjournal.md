@@ -458,3 +458,41 @@ sudo sha256sum -c ~/ruleset-A.sha256 --quiet && echo "Ruleset A: Integrity OK"
 Ergebnis: 168 XML-Dateien; die Prüfung auf dem Manager wurde als erfolgreich bestätigt. Das per SCP übertragene Manifest wurde auf 168 syntaktisch gültige SHA256-Einträge mit eindeutigen Dateipfaden geprüft und unter [`baseline/ruleset-A.sha256`](../baseline/ruleset-A.sha256) veröffentlicht. Der veröffentlichte Text wurde erneut aus GitHub gelesen und verglichen. SHA256 des hochgeladenen Ausgangsmanifests: `3d4eb37812ee903282ea04eeb3b1a26bcf86c9a3fa5d685e9672aba5b8122820`.
 
 Das Manifest erfasst die mitgelieferten Regeldateien, nicht automatisch alle tatsächlich geladenen Regeln oder lokale Überschreibungen. Vor der formalen Evaluation sind Regel-Ladepfade und lokale Regeln zu prüfen. Manager-Snapshot steht noch aus. Die Ausführungsumgebung der Testfälle muss für A und B gleich sein; insbesondere wird Regel 92027 durch die Eltern-Kind-Prozessbeziehung ausgelöst. Die Zuordnung von Alerts zur Testhandlung wird vor der Messung festgelegt.
+
+
+## 01.12.2026 – Manager-Snapshot und statische Analyse der Baseline A
+
+Auf dem Ubuntu-Host wurde der Snapshot `Manager-Baseline-01` der VM `Wazuh-Lab` erfolgreich erstellt (UUID: `5d5ea9d2-41d9-4da8-bc81-22f7c7276d81`). Eine Wiederherstellung wurde noch nicht getestet.
+
+Die sichtbare Ruleset-Konfiguration in `ossec.conf` enthält die Regelverzeichnisse `ruleset/rules` und `etc/rules`, die Decoder-Verzeichnisse `ruleset/decoders` und `etc/decoders` sowie den Ausschluss `0215-policy_rules.xml`. Das Verzeichnis `/var/ossec/etc/rules/` enthält laut Listing nur `local_rules.xml` (497 Bytes); im gezeigten Ausschnitt befindet sich die SSH-Beispielregel 100001. Keine benutzerdefinierte PowerShell-Regel wurde im gezeigten Inhalt festgestellt. Die vollständige Konfiguration und die lokalen Decoder wurden noch nicht abschließend geprüft.
+
+Die beiden übertragenen XML-Dateien wurden per SHA256 mit dem Manifest verglichen; beide Hashes stimmen überein. Beide Dateien sind mit Python ElementTree parsebar. `0915-win-powershell_rules.xml` enthält 45 Regeln, `0800-sysmon_id_1.xml` enthält 82 Regeln.
+
+### Statische MITRE-Zuordnung T1059.001
+
+Die Suche nach dem exakten XML-Tag und die anschließende XML-Auswertung auf dem Manager ergaben:
+
+| Datei | Regel-IDs (Level) | Anzahl |
+| --- | --- | ---: |
+| 0800-sysmon_id_1.xml | 92023 (8), 92024 (14), 92027 (4), 92028 (0), 92029 (6), 92033 (3), 92057 (12), 92059 (14), 92065 (6), 92066 (4), 92070 (6), 92071 (12) | 12 |
+| 0820-sysmon_id_7.xml | 92151 (12) | 1 |
+| 0830-sysmon_id_11.xml | 92216 (0) | 1 |
+| 0915-win-powershell_rules.xml | 91822 (12), 91823 (14), 91837 (4), 91843 (3), 91844 (12) | 5 |
+| Gesamt | | 19 |
+
+Level-Verteilung: 0: 2; 3: 2; 4: 3; 6: 3; 8: 1; 12: 5; 14: 3.
+
+Dies ist eine statische Inventarisierung expliziter MITRE-Tags, kein Nachweis der empirischen Erkennungsleistung. Andere relevante Regeln ohne diesen Tag können existieren. Telemetrie für Sysmon Event ID 1 und PowerShell Event ID 4104 ist grundsätzlich nachgewiesen; Event IDs 7 und 11 sind nicht verifiziert. Regel 92027 kann auch bei harmlosen verschachtelten PowerShell-Aufrufen auslösen. Die Regeln 91801 und 91802 (Level 0) gruppieren den PowerShell-Kanal bzw. Ereignisse mit ScriptBlockId.
+
+### Alert-Schwelle
+
+```xml
+<alerts>
+    <log_alert_level>3</log_alert_level>
+    <email_alert_level>12</email_alert_level>
+</alerts>
+```
+
+Der Log-Schwellenwert 3 bleibt für A und B konstant. Die E-Mail-Schwelle 12 belegt nicht, dass E-Mail-Versand aktiv ist. Level-0-Regeln werden nicht als eigenständige Alerts protokolliert. Die 17 explizit getaggten Regeln ab Level 3 sind potenziell alertfähig, jedoch nur bei passenden Ereignissen und erfüllten Regelbedingungen.
+
+Vor der Evaluation werden Ground Truth, feste Ausführungsmethode, eindeutige Run-Zuordnung, der gemeinsame Detektionsendpunkt und der Umgang mit fehlender Telemetrie festgelegt. Entwicklungs-/Pilotfälle werden von den 20 Evaluationsvarianten getrennt. Bis hierher wurden keine Erkennungsregeln geändert und keine empirischen Recall-/FPR-Werte ermittelt.
