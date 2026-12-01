@@ -496,3 +496,37 @@ Dies ist eine statische Inventarisierung expliziter MITRE-Tags, kein Nachweis de
 Der Log-Schwellenwert 3 bleibt für A und B konstant. Die E-Mail-Schwelle 12 belegt nicht, dass E-Mail-Versand aktiv ist. Level-0-Regeln werden nicht als eigenständige Alerts protokolliert. Die 17 explizit getaggten Regeln ab Level 3 sind potenziell alertfähig, jedoch nur bei passenden Ereignissen und erfüllten Regelbedingungen.
 
 Vor der Evaluation werden Ground Truth, feste Ausführungsmethode, eindeutige Run-Zuordnung, der gemeinsame Detektionsendpunkt und der Umgang mit fehlender Telemetrie festgelegt. Entwicklungs-/Pilotfälle werden von den 20 Evaluationsvarianten getrennt. Bis hierher wurden keine Erkennungsregeln geändert und keine empirischen Recall-/FPR-Werte ermittelt.
+
+
+## 01.12.2026 – Telemetrie-Konfiguration und erster Pilotversuch DEV-001
+
+Die Ausgabe von `C:\Sysmon\Sysmon64.exe -c` bestätigte Sysmon 15.22, Konfigurationsschema 4.90, SHA256 und ProcessCreate (onmatch: exclude). Angezeigter Konfigurationshash: `C0D1D461E075AE2A2DF237997A8F06BA2AC9C37D4927BA9800053143302AD56A`. Image Loading und Network Connection waren deaktiviert. FileCreate war nicht explizit konfiguriert; dessen tatsächliche Ereignisverfügbarkeit wurde nicht geprüft. Der Registry-Wert `EnableScriptBlockLogging` unter `HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging` war 1.
+
+Unter `C:\WazuhLab\Tests` wurden Development, Suspicious, Benign und Results angelegt. Entwicklungsversuche gehören nicht zu den 200 geplanten Evaluationsdurchläufen. Geplante Aufteilung: 10 verdächtige und 10 gutartige Varianten, je fünf Wiederholungen pro Ruleset.
+
+DEV-001 (Ground Truth: gutartige Prozessabfrage) wurde zunächst wegen der Execution Policy blockiert. Alle fünf Scopes wurden als Undefined angezeigt. Anschließend wurde für labadmin `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` gesetzt. Die Änderung ist nach dem Windows-Baseline-Snapshot erfolgt und muss bei späterer Wiederherstellung berücksichtigt werden. Ausführung aus CMD:
+
+```cmd
+powershell.exe -NoProfile -File "C:\WazuhLab\Tests\Development\DEV-001.ps1"
+```
+
+Skriptinhalt:
+
+```powershell
+Write-Output "WAZUH-DEV-001"; Get-Process | Select-Object -First 5
+```
+
+Die Ausgabe enthielt den Marker und fünf Prozesse. Im Dashboard wurde ein zugehöriger Alert gefunden und als JSON aus der Nutzereingabe rekonstruiert (siehe [DEV-001-A-4104.json](../evidence/pilot/DEV-001-A-4104.json); keine byteidentische Exportdatei).
+
+| Merkmal | Beobachtung |
+| --- | --- |
+| Ruleset | A |
+| Agent | WIN-PS-LAB01 / 001 |
+| Event-ID / Record-ID | 4104 / 295 |
+| Prozess-ID | 4276 |
+| Regel | 91815, Level 4 |
+| MITRE | T1057 (Process Discovery) |
+| Windows-Zeit (UTC) | 2026-12-01T15:06:51.3841504Z |
+| Alert-Zeit (UTC) | 2026-12-01T15:06:51.615Z |
+
+Die Differenz der Zeitstempel beträgt etwa 231 ms; ohne verifizierte Uhrensynchronisation keine belastbare Latenzmessung. Die Regel beschreibt die Prozessabfrage korrekt. Ob der Alert als False Positive zählt, hängt vom vorab festzulegenden Detektionsendpunkt ab; insbesondere trägt er nicht T1059.001. Kein Eintrag in der finalen Konfusionsmatrix. Die Korrelation mit Sysmon Event ID 1 über Prozess-ID und Zeit ist noch offen.
