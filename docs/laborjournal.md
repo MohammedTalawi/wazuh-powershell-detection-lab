@@ -530,3 +530,24 @@ Die Ausgabe enthielt den Marker und fünf Prozesse. Im Dashboard wurde ein zugeh
 | Alert-Zeit (UTC) | 2026-12-01T15:06:51.615Z |
 
 Die Differenz der Zeitstempel beträgt etwa 231 ms; ohne verifizierte Uhrensynchronisation keine belastbare Latenzmessung. Die Regel beschreibt die Prozessabfrage korrekt. Ob der Alert als False Positive zählt, hängt vom vorab festzulegenden Detektionsendpunkt ab; insbesondere trägt er nicht T1059.001. Kein Eintrag in der finalen Konfusionsmatrix. Die Korrelation mit Sysmon Event ID 1 über Prozess-ID und Zeit ist noch offen.
+
+
+## 01.12.2026 – Rohereignisse, Archivindex und endgültiger Untersuchungsumfang
+
+Beim ersten DEV-001-Lauf war Sysmon Event 1 für PID 4276 lokal nachweisbar (15:06:50.354 UTC; Elternprozess cmd.exe). Im Alert-Index wurde kein passender Sysmon-Alert gefunden. Deshalb wurde nach dem ursprünglichen Manager-Snapshot in ossec.conf logall_json auf yes gesetzt (logall bleibt no). Konfigurationsprüfung mit wazuh-analysisd -t und Neustart des Managers wurden durchgeführt; die Ausgabe von archives.json bestätigte neue JSON-Ereignisse.
+
+Ein erneuter DEV-001-Lauf aus CMD lieferte folgende korrelierbare Archivdaten:
+
+| Event-ID | Record-ID | Ziel-PID | Archivzeit UTC | Regel |
+| --- | --- | --- | --- | --- |
+| 1 | 2103 | 10152 | 17:31:04.212 | kein rule-Feld |
+| 4104 | 301 | 10152 | 17:31:05.313 | 91815, Level 4, T1057 |
+| 4100 | 302 | 10152 | 17:31:05.315 | kein rule-Feld |
+
+Sysmon ProcessGuid: de10a9be-0457-6b0f-1e06-000000000400; PowerShell ScriptBlockId: 443f8f46-15dc-4c5b-8cb5-d556b4fca78b. Die Sysmon-Ziel-PID steht unter eventdata.processId, die PowerShell-PID unter system.processID. Event 4100 enthält die Warnung Systemfehler; Ursache nicht geklärt, daher vor der Evaluation prüfen. Der Marker und der Skriptpfad sind in den korrelierten Daten sichtbar. Eine grep-Suche nach DEV-001 erfasste zusätzlich einen Manager-Alert 5402, vermutlich durch den Suchbefehl selbst; die Ursache wurde nicht separat verifiziert. Mit jq 1.7 und Filtern auf Agent 001 sowie Event 1/4104 wurden die zwei gewünschten Ereignisse extrahiert.
+
+In /etc/filebeat/filebeat.yml wurde archives.enabled auf true gesetzt, alerts.enabled blieb true. Filebeat-Konfigurationstest und Neustart wurden vom Benutzer bestätigt. In Dashboards Management wurde wazuh-archives-* mit Zeitfeld @timestamp eingerichtet; der Tagesindex wazuh-archives-4.x-2026.12.01 wurde erkannt. Discover zeigte 819 Archivdokumente zum Zeitpunkt des Screenshots. Damit ist der Zugriff auf archivierte Ereignisse in der Oberfläche nachgewiesen; keine Aussage über langfristige Vollständigkeit.
+
+Erweiterte MITRE-Menge: T1059.001, T1027, T1027.010, T1140, T1105, T1620. Die lokale grep-Suche ergab 48 Tag-Treffer, die anschließende XML-Auswertung 47 Regeln (0800: 20; 0820: 1; 0830: 17; 0915: 8; 0990: 1). Die beiden primären Dateien enthalten 28 Kandidaten. In 0915 wurden keine expliziten Referenzen auf 4103, 4104, payload oder contextInfo gefunden. Discover zeigte beim vorgesehenen Event-11-Filter keine Ergebnisse im ausgewählten 24-Stunden-Fenster; das Archiv war nicht während des gesamten Fensters aktiv, und die Suchleiste ist im Screenshot teilweise abgeschnitten. Event 11 wird nicht in den Detektionsendpunkt aufgenommen. Primärer Umfang: Sysmon Event 1 und PowerShell Event 4104.
+
+Der vorab vereinbarte Methodenrahmen ist in [evaluation/protocol.md](../evaluation/protocol.md) dokumentiert. Die konkreten Testfälle und der Korrelationscode sind noch nicht fertiggestellt. Keine formale Evaluation und keine Änderung von Erkennungsregeln bis zu diesem Stand.
