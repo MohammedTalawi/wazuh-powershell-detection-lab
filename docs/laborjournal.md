@@ -178,3 +178,170 @@ Das Dashboard konnte vom Ubuntu-Host unter `https://192.168.56.10` geöffnet und
 **Sicherheitsgrenzen:** Eine lokale Host-only-Verbindung macht Dienste nicht grundsätzlich immun gegen Angriffe: Berechtigte oder kompromittierte Geräte innerhalb des Labor-/Host-Netzes könnten zugängliche Dienste angreifen. SSH-Schlüssel statt Passwortauthentifizierung, gezielte Firewall-Regeln und weitere Härtung bleiben geplante Schutzmaßnahmen, nicht bereits umgesetzte Konfiguration.
 
 **Voraussetzung für späteren Fernzugriff:** Falls notwendig, wird eine authentifizierte VPN-Lösung mit eingeschränkten Zugriffsregeln separat geplant, getestet und dokumentiert; SSH- oder Dashboard-Ports werden nicht ohne konkrete Notwendigkeit öffentlich freigegeben.
+
+
+## 01.12.2026 – Wazuh-Server erneut in Betrieb genommen
+
+Auf dem Ubuntu-Host waren die VMs `Parrot OS 7.1 KDE Security Edition` und `Wazuh-Lab` registriert; zunächst lief keine VM. Der Server wurde ohne grafische Oberfläche gestartet:
+
+```bash
+VBoxManage list vms
+VBoxManage list runningvms
+VBoxManage startvm "Wazuh-Lab" --type headless
+```
+
+Der erste SSH-Versuch auf `192.168.56.10` scheiterte mit `No route to host`. Die Schnittstelle `vboxnet0` war laut `ip -br a` aktiv und hatte weiterhin `192.168.56.1/24`. Ein anschließender Ping ergab 0 % Paketverlust; danach gelang die SSH-Anmeldung. Eine verzögerte Startphase ist eine plausible Ursache, wurde aber nicht gesondert nachgewiesen.
+
+```bash
+ping -c 4 192.168.56.10
+ssh <laborbenutzer>@192.168.56.10
+systemctl is-active wazuh-manager wazuh-indexer wazuh-dashboard filebeat
+```
+
+Die erneute Dienstprüfung wurde vom Benutzer als erfolgreich bestätigt. Das Dashboard war erreichbar. Es wurde kein Upgrade von Wazuh durchgeführt.
+
+## 01.12.2026 – Windows-Testsystem automatisiert vorbereitet
+
+**Entscheidung:** Eine eigene Windows-VM statt eines physischen Alltagsgeräts ermöglicht besser reproduzierbare Testbedingungen und Snapshots. Die Verbindung zum Manager bleibt im Host-only-Netz.
+
+Für die Erstellung wurde ein wiederverwendbares Bash-Skript `create_vm.sh` (Version 2) eingesetzt. Es prüft Werkzeuge, VM-Namen, ISO, Ressourcen und Host-only-Schnittstelle vor der Erstellung, verwendet eine neue UUID und enthält eine Bereinigung für fehlgeschlagene Erstellungsschritte. Ein absichtlich ausgelöster Fehler zur Prüfung der Bereinigung wurde nicht getestet.
+
+Beim ersten Versuch war die lokal kopierte Skriptdatei unvollständig (u. a. fehlende Variablen und Funktion `fail`). Sie wurde durch die vollständige Datei ersetzt. `bash -n create_vm.sh` war anschließend erfolgreich. Die Ausführung mit `bash create_vm.sh` meldete VirtualBox `7.2.6r172322`.
+
+**Installationsmedium:** Windows 11 x64, Deutsch, von der [Microsoft-Downloadseite](https://www.microsoft.com/de-de/software-download/windows11). Lokaler Dateiname: `Windows11_Client_x64_de-de_26300_9457.iso`.
+
+Berechnete SHA256-Prüfsumme:
+
+```text
+193bbde65ec84e298a1c798959489c8375ed501cf973c6d37fa52bb22ee8d43b
+```
+
+Das Skript meldete, dass kein Referenzhash übergeben worden war. Der Lauf wurde manuell fortgesetzt; ein automatischer Abgleich mit einem Herstellerhash ist somit für diesen Lauf nicht belegt. Die genaue installierte Windows-Buildnummer ist noch mit `winver` zu erfassen; aus dem ISO-Dateinamen allein wird keine Buildnummer abgeleitet.
+
+| Einstellung | Konfiguration des Erstellungsskripts |
+| --- | --- |
+| VM | Windows-Lab |
+| Gasttyp | Windows11_64 |
+| RAM | 6144 MiB |
+| vCPU | 2 |
+| Datenträger | Dynamische VDI, 81920 MiB |
+| Firmware / TPM | EFI / TPM 2.0 |
+| Secure Boot | Im Skript aktiviert |
+| Netzwerk | NAT + Host-only (vboxnet0) |
+| Grafik | VBoxSVGA, 128 MiB |
+
+Die tatsächlichen Hardwareparameter sind noch mit `VBoxManage showvminfo "Windows-Lab"` zu protokollieren. Beim ersten Start erschien ein Bootfehler; nach erneutem Einbinden des ISO und Wiederholen des Startvorgangs öffnete sich der Windows-Installer. Die genaue Ursache des ersten Bootfehlers wurde nicht bestimmt. Der Installer erkannte den virtuellen 80-GiB-Datenträger.
+
+## 01.12.2026 – Windows 11 Pro installiert
+
+Windows 11 Pro wurde auf dem virtuellen Datenträger installiert. Die Einrichtung erfolgte mit dem Rechnernamen `WIN-PS-LAB01` und einem lokalen Laborkonto. Pro wurde gewählt, um unter anderem Gruppenrichtlinien für PowerShell-Protokollierung konfigurieren zu können. Kennwörter und Schlüssel werden nicht dokumentiert.
+
+VirtualBox Guest Additions 7.2.6 (amd64) wurden installiert und der Gast neu gestartet. Die automatische Bildschirmgrößenanpassung funktionierte noch nicht wie erwartet; dies blockiert die Tests nicht. Ein Windows-Snapshot und eine feste Windows-IP-Adresse sind bislang nicht bestätigt.
+
+## 01.12.2026 – Netzwerkverbindung und Wazuh-Ports nachgewiesen
+
+In PowerShell auf dem Windows-Gast:
+
+```powershell
+ping 192.168.56.10
+Test-NetConnection 192.168.56.10 -Port 1514
+Test-NetConnection 192.168.56.10 -Port 1515
+```
+
+**Ergebnis:** Ping: vier gesendete und vier empfangene Pakete, 0 % Verlust. Beide TCP-Tests lieferten laut Benutzer `TcpTestSucceeded : True`.
+
+| Port | Zweck | Ergebnis |
+| --- | --- | --- |
+| 1514/TCP | Agent-Kommunikation | Erreichbar |
+| 1515/TCP | Agent-Registrierung | Erreichbar |
+
+Damit ist die Erreichbarkeit der benötigten Schnittstellen nachgewiesen, noch nicht die Übertragung eines konkreten Sysmon-Ereignisses.
+
+## 01.12.2026 – Wazuh-Agent installiert und registriert
+
+Über die Dashboard-Funktion **Deploy new agent** wurde das Windows-MSI-Paket ausgewählt und der vom Dashboard generierte PowerShell-Installationsbefehl als Administrator ausgeführt. Manager: `192.168.56.10`, Agent-Name: `WIN-PS-LAB01`, Gruppe: `default`. Die genaue Agent-Paketversion wird noch separat erfasst.
+
+```powershell
+NET START Wazuh
+```
+
+Windows meldete, dass der Dienst erfolgreich gestartet wurde. Im Wazuh-Dashboard erschien **Active (1)**. Damit ist die Agent-Registrierung und aktive Verbindung bestätigt. Ein Nachweis für die Verarbeitung bestimmter Windows-Ereignisse steht noch aus.
+
+## 01.12.2026 – Sysmon installiert und lokale Ereignisse geprüft
+
+Sysmon wurde von Microsoft Sysinternals heruntergeladen und entpackt:
+
+```powershell
+Invoke-WebRequest -Uri "https://download.sysinternals.com/files/Sysmon.zip" -OutFile "$env:TEMP\Sysmon.zip"
+Expand-Archive -Path "$env:TEMP\Sysmon.zip" -DestinationPath "C:\Sysmon" -Force
+```
+
+Die Datei `C:\Sysmon\sysmonconfig.xml` enthält die folgende minimale Konfiguration. Process Creation wird ohne Ausschlussbedingungen erfasst; SHA256 ist der konfigurierte Hashalgorithmus. Die Datenerfassung soll später für Regelsatz A und B gleich bleiben.
+
+```xml
+<Sysmon schemaversion="4.90">
+    <HashAlgorithms>SHA256</HashAlgorithms>
+    <EventFiltering>
+        <ProcessCreate onmatch="exclude" />
+    </EventFiltering>
+</Sysmon>
+```
+
+Installation als Administrator:
+
+```powershell
+C:\Sysmon\Sysmon64.exe -accepteula -i C:\Sysmon\sysmonconfig.xml
+```
+
+Beobachtete Ausgabe:
+
+```text
+Loading configuration file with schema version 4.90
+Sysmon schema version: 4.91
+Configuration file validated.
+Sysmon64 installed.
+SysmonDrv installed.
+Starting SysmonDrv.
+SysmonDrv started.
+Starting Sysmon64..
+Sysmon64 started.
+```
+
+Lokale Prüfung:
+
+```powershell
+Get-WinEvent -FilterHashtable @{
+    LogName='Microsoft-Windows-Sysmon/Operational'
+    Id=1
+} -MaxEvents 3 | Format-List TimeCreated, Id, Message
+```
+
+Die Ausgabe enthielt drei Process-Create-Ereignisse (Event ID 1) vom 01.12.2026 zwischen 14:22:09 und 14:22:11 lokaler Zeit. Beobachtete Prozesse: `WmiPrvSE.exe`, `MoUsoCoreWorker.exe` und `svchost.exe`. Die Felder Image, CommandLine, ParentImage, ParentCommandLine, User, IntegrityLevel, UtcTime und SHA256 waren vorhanden. Damit ist die lokale Sysmon-Telemetrie nachgewiesen; diese drei Beispiele sind keine Angriffserkennung.
+
+## 01.12.2026 – Sysmon-Kanal in Wazuh-Agent konfiguriert
+
+Die Datei `C:\Program Files (x86)\ossec-agent\ossec.conf` wurde um genau einen lokalen Eventchannel-Eintrag innerhalb von `<ossec_config>` ergänzt. Die bisherigen Einstellungen blieben erhalten.
+
+```xml
+<localfile>
+    <location>Microsoft-Windows-Sysmon/Operational</location>
+    <log_format>eventchannel</log_format>
+</localfile>
+```
+
+Anschließend wurde der Agent neu gestartet und seine Dienstprüfung vom Benutzer als erledigt bestätigt:
+
+```powershell
+Restart-Service -Name WazuhSvc
+Get-Service -Name WazuhSvc
+```
+
+**Stand am Ende der Sitzung:** Windows-VM, aktive Agent-Verbindung und lokale Sysmon-Event-ID-1-Aufzeichnung sind nachgewiesen. Die Sammlung des Sysmon-Kanals ist konfiguriert; der Empfang eines konkreten neuen Sysmon-Ereignisses auf dem Manager ist noch nicht nachgewiesen.
+
+**Nächste Schritte:**
+
+1. Eine harmlose PowerShell-Prozesserstellung mit eindeutiger Testmarkierung ausführen, lokal im Sysmon-Eventlog und anschließend auf dem Wazuh-Manager nachweisen. Falls kein Alert entsteht, Rohereignis-Empfang separat prüfen; ein fehlender Alert ist nicht automatisch ein Transportfehler.
+2. PowerShell Script Block Logging (Event ID 4104) aktivieren, den PowerShell-Operational-Kanal in Wazuh aufnehmen und den Ereignisweg prüfen.
+3. Softwareversionen, Gast-IP, VM-Konfiguration und einen definierten Snapshot dokumentieren; Zwischenablage nach Bedarf wieder deaktivieren.
+4. Erst danach mit dem Pilottest und dem Vergleich der Regelsätze A/B beginnen. Keine Messwerte für Recall, Precision oder False-Positive-Rate liegen bisher vor.
+
