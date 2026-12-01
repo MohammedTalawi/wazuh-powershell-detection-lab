@@ -1,0 +1,83 @@
+{
+  "_index": "wazuh-alerts-4.x-2026.12.01",
+  "_id": "iRAlMqIBs2NsMNqOB7Z4",
+  "_score": null,
+  "_source": {
+    "input": {
+      "type": "log"
+    },
+    "agent": {
+      "ip": "192.168.56.102",
+      "name": "WIN-PS-LAB01",
+      "id": "001"
+    },
+    "manager": {
+      "name": "wazuh-manger"
+    },
+    "data": {
+      "win": {
+        "eventdata": {
+          "path": "C:\\\\WazuhLab\\\\Tests\\\\Development\\\\DEV-001.ps1",
+          "messageNumber": "1",
+          "messageTotal": "1",
+          "scriptBlockText": "Write-Output \\\"WAZUH-DEV-001\\\"; Get-Process | Select-Object -First 5",
+          "scriptBlockId": "f6e13217-2aec-4482-a553-349f0b69977c"
+        },
+        "system": {
+          "eventID": "4104",
+          "keywords": "0x0",
+          "providerGuid": "{a0c1853b-5c40-4b15-8766-3cf1c58f985a}",
+          "level": "5",
+          "channel": "Microsoft-Windows-PowerShell/Operational",
+          "opcode": "15",
+          "message": "\"ScriptBlock-Text (1 von 1) wird erstellt:\r\nWrite-Output \"WAZUH-DEV-001\"; Get-Process | Select-Object -First 5\r\n\r\n\r\nScriptBlock-ID: f6e13217-2aec-4482-a553-349f0b69977c\r\nPfad: C:\\WazuhLab\\Tests\\Development\\DEV-001.ps1\"",
+          "version": "1",
+          "systemTime": "2026-12-01T15:06:51.3841504Z",
+          "eventRecordID": "295",
+          "threadID": "8748",
+          "computer": "WIN-PS-LAB01",
+          "task": "2",
+          "processID": "4276",
+          "severityValue": "VERBOSE",
+          "providerName": "Microsoft-Windows-PowerShell"
+        }
+      }
+    },
+    "rule": {
+      "firedtimes": 1,
+      "mail": false,
+      "level": 4,
+      "description": "Powershell executing process discovery",
+      "groups": [
+        "windows",
+        " powershell"
+      ],
+      "mitre": {
+        "technique": [
+          "Process Discovery"
+        ],
+        "id": [
+          "T1057"
+        ],
+        "tactic": [
+          "Discovery"
+        ]
+      },
+      "id": "91815"
+    },
+    "location": "EventChannel",
+    "decoder": {
+      "name": "windows_eventchannel"
+    },
+    "id": "1796137611.2601951",
+    "timestamp": "2026-12-01T15:06:51.615+0000"
+  },
+  "fields": {
+    "timestamp": [
+      "2026-12-01T15:06:51.615Z"
+    ]
+  },
+  "sort": [
+    1796137611615
+  ]
+}
