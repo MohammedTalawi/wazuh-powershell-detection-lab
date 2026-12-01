@@ -437,3 +437,24 @@ VBoxManage snapshot "Windows-Lab" take "Windows-Baseline-01" --description "Wind
 Ausgabe: `Snapshot taken. UUID: 1e255c1d-5fad-4707-9f0d-ba371dea5652`. Damit wurde der Zustand des Windows-Gasts nach den technischen Funktionstests und vor der Regeloptimierung gesichert. Eine Wiederherstellung wurde noch nicht getestet. Der Manager und seine Daten sind nicht Bestandteil dieses Snapshots.
 
 **Offen vor der formalen Evaluation:** Manager-Konfiguration und Standardregelbestand sichern, VM- und Paketstände vervollständigen, tatsächliche Sysmon-Konfiguration kontrollieren, Ground Truth und Alert-Zuordnung definieren, identische Telemetrie für A und B festlegen und einen Pilottest durchführen. Keine Recall-, Precision- oder FPR-Werte werden aus den bisherigen Funktionstests abgeleitet. Die fünf Wiederholungen je Variante bleiben zunächst geplant; ihre Begründung und die Trennung von Entwicklungs- und Evaluationsfällen werden vor der Messung geprüft.
+
+## 01.12.2026 – Manager-Konfiguration gesichert und Standardregeln eingefroren
+
+Vor der Regelentwicklung wurde auf dem Manager ein lokales Backup der Konfiguration, lokalen Regeln, Decoder und des mitgelieferten Rulesets erstellt:
+
+```bash
+sudo tar -czf /root/wazuh-baseline-2026-12-01.tar.gz /var/ossec/etc/ossec.conf /var/ossec/etc/rules /var/ossec/etc/decoders /var/ossec/ruleset
+sudo gzip -t /root/wazuh-baseline-2026-12-01.tar.gz && echo "Backup OK"
+```
+
+Tar meldete lediglich das Entfernen führender Schrägstriche aus Archivpfaden. Die anschließende Integritätsprüfung wurde vom Benutzer als erfolgreich bestätigt; eine Wiederherstellung wurde nicht getestet. Das Archiv bleibt lokal.
+
+```bash
+sudo find /var/ossec/ruleset/rules -type f -name '*.xml' -exec sha256sum {} + | sort -k2 > ~/ruleset-A.sha256
+wc -l ~/ruleset-A.sha256
+sudo sha256sum -c ~/ruleset-A.sha256 --quiet && echo "Ruleset A: Integrity OK"
+```
+
+Ergebnis: 168 XML-Dateien; die Prüfung auf dem Manager wurde als erfolgreich bestätigt. Das per SCP übertragene Manifest wurde auf 168 syntaktisch gültige SHA256-Einträge mit eindeutigen Dateipfaden geprüft und unter [`baseline/ruleset-A.sha256`](../baseline/ruleset-A.sha256) veröffentlicht. Der veröffentlichte Text wurde erneut aus GitHub gelesen und verglichen. SHA256 des hochgeladenen Ausgangsmanifests: `3d4eb37812ee903282ea04eeb3b1a26bcf86c9a3fa5d685e9672aba5b8122820`.
+
+Das Manifest erfasst die mitgelieferten Regeldateien, nicht automatisch alle tatsächlich geladenen Regeln oder lokale Überschreibungen. Vor der formalen Evaluation sind Regel-Ladepfade und lokale Regeln zu prüfen. Manager-Snapshot steht noch aus. Die Ausführungsumgebung der Testfälle muss für A und B gleich sein; insbesondere wird Regel 92027 durch die Eltern-Kind-Prozessbeziehung ausgelöst. Die Zuordnung von Alerts zur Testhandlung wird vor der Messung festgelegt.
