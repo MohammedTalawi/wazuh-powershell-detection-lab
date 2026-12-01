@@ -358,3 +358,82 @@ agent.name: "WIN-PS-LAB01" AND data.win.system.eventID: "1" AND data.win.system.
 Unter den sichtbaren Alerts befanden sich die Standardregeln 92027 (PowerShell process spawned powershell instance, Level 4), 92032 (Level 3), 92052 (Level 4), 92031 (Level 3), 92021 (Level 3) und 92066 (Level 4). Damit ist der Empfang und die Verarbeitung von Sysmon-Process-Create-Ereignissen durch Wazuh bis zum Dashboard nachgewiesen. Die Zuordnung des Alerts 92027 vom 01.12.2026 um 14:36:16.365 zur konkreten Testmarkierung ist noch durch Öffnen des Ereignisses und Prüfung der CommandLine zu bestätigen. Die 25 Treffer sind Alerts, keine vollständige Anzahl aller erzeugten Sysmon-Ereignisse und keine Evaluationsmessung.
 
 Der Screenshot wurde lokal als `05-wazuh-sysmon-alerts.png` vorbereitet; die Bilddatei ist noch nicht im Repository hochgeladen.
+
+## 01.12.2026 – Konkreter Sysmon-Test end-to-end bestätigt
+
+Im Detail des Alerts 92027 (Level 4, Agent WIN-PS-LAB01, ca. 14:36:16) wurde die Befehlszeile mit der eindeutigen Markierung `WAZUH-LAB-TEST-001` bestätigt. Die Prozess- und Elternprozess-Abbilder waren jeweils powershell.exe. Damit ist der zuvor offene Nachweis der Kette Windows → Sysmon Event ID 1 → Wazuh Agent → Manager → Dashboard erbracht. Die Aktion war harmlos; der Alert beschreibt eine tatsächlich beobachtete Prozessbeziehung. Eine Einordnung als False Positive im Rahmen der Studie setzt die vorherige Definition der Ground Truth und des Detektionskriteriums voraus. Dieser Funktionstest zählt nicht zur formalen Evaluation.
+
+## 01.12.2026 – PowerShell Script Block Logging eingerichtet und geprüft
+
+Unter `gpedit.msc` → Computerkonfiguration → Administrative Vorlagen → Windows-Komponenten → Windows PowerShell wurde die Richtlinie zur Protokollierung von PowerShell-Skriptblöcken aktiviert. Die zusätzliche Protokollierung von Aufrufbeginn und -ende wurde nicht ausgewählt. Anschließend wurde `gpupdate /force` ausgeführt.
+
+```powershell
+powershell.exe -NoProfile -Command "Write-Output 'WAZUH-LAB-4104-TEST-001'"
+Get-WinEvent -FilterHashtable @{
+    LogName='Microsoft-Windows-PowerShell/Operational'
+    Id=4104
+} -MaxEvents 5 | Format-List TimeCreated, Id, Message
+```
+
+**Lokaler Nachweis:** Am 01.12.2026 um 15:05:24 erschien Event ID 4104 mit ScriptBlockText `Write-Output 'WAZUH-LAB-4104-TEST-001'` und ScriptBlock-ID `fa07d9ba-8e74-40a1-bd3d-c699cfad7ba7`.
+
+In der lokalen Agent-Konfiguration `C:\Program Files (x86)\ossec-agent\ossec.conf` wurde zusätzlich zum Sysmon-Kanal folgender Eintrag ergänzt:
+
+```xml
+<localfile>
+    <location>Microsoft-Windows-PowerShell/Operational</location>
+    <log_format>eventchannel</log_format>
+</localfile>
+```
+
+Der Agent wurde mit `Restart-Service -Name WazuhSvc` neu gestartet. Danach wurde ein weiterer Test mit der Markierung `WAZUH-LAB-4104-TEST-002` ausgeführt. Die Markierung war in einem Sysmon-Alert sichtbar. Die anschließende Dashboard-Abfrage `agent.name: "WIN-PS-LAB01" AND data.win.system.eventID: "4104"` ergab acht Treffer; ein aufgeklappter Alert zeigte ScriptBlockText und ScriptBlockId. Agent-ID: 001, angezeigte IP: 192.168.56.102 (keine statische Zuweisung nachgewiesen). Somit ist die Übermittlung und Verarbeitung von 4104-Ereignissen grundsätzlich nachgewiesen. Die konkrete Zuordnung der Markierung TEST-002 zu einem 4104-Alert ist noch offen. `logall_json` blieb deaktiviert; fehlende Alerts sind daher kein Beweis für fehlende Rohereignisse.
+
+## 01.12.2026 – Integrität und Versionsstand erfasst
+
+```powershell
+Get-AuthenticodeSignature C:\Sysmon\Sysmon64.exe |
+    Format-List Status, SignerCertificate
+(Get-Item C:\Sysmon\Sysmon64.exe).VersionInfo |
+    Format-List FileVersion, ProductVersion
+Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' |
+    Select-Object ProductName, DisplayVersion, CurrentBuild, UBR, EditionID
+(Get-Item "C:\Program Files (x86)\ossec-agent\wazuh-agent.exe").VersionInfo |
+    Select-Object FileVersion, ProductVersion
+```
+
+Sysmon: Authenticode-Status Valid, Signer Microsoft Windows Publisher (Microsoft Corporation), Issuer Windows Production PCA 2023. FileVersion und ProductVersion: 15.22. Registry-Ausgabe: ProductName Windows 10 Pro (Legacy-Bezeichnung), DisplayVersion 26H2, CurrentBuild 26300, UBR 9457, EditionID Professional; der installierte Gast wurde im Installer als Windows 11 Pro ausgewählt. Agent: v4.14.10.
+
+Auf dem Manager:
+
+```bash
+sudo /var/ossec/bin/wazuh-control info
+```
+
+```text
+WAZUH_VERSION="v4.14.10"
+WAZUH_REVISION="rc2"
+WAZUH_TYPE="server"
+```
+
+| Komponente | Beobachteter Stand |
+| --- | --- |
+| VirtualBox / Guest Additions | 7.2.6 |
+| Ubuntu Server | 24.04.5 LTS |
+| Windows 11 Pro | 26H2, Build 26300.9457 |
+| Sysmon | 15.22; Schema 4.91, Konfiguration 4.90 |
+| Wazuh Agent | v4.14.10 |
+| Wazuh Manager | v4.14.10, Revision rc2 |
+
+Der Manager-Revisionswert wird unverändert dokumentiert. Weitere Paketstände (Indexer, Dashboard, Filebeat) sind noch separat zu erfassen. Der Signaturtest betrifft die Sysmon-EXE, nicht das Windows-ISO. Ein Hersteller-Referenzhash für das ISO ist im Laborjournal weiterhin nicht unabhängig belegt.
+
+## 01.12.2026 – Windows-Baseline gesichert
+
+Auf dem Ubuntu-Host:
+
+```bash
+VBoxManage snapshot "Windows-Lab" take "Windows-Baseline-01" --description "Windows 11 Pro, Wazuh Agent 4.14.10, Sysmon 15.22, PowerShell Script Block Logging enabled, before detection rule optimization"
+```
+
+Ausgabe: `Snapshot taken. UUID: 1e255c1d-5fad-4707-9f0d-ba371dea5652`. Damit wurde der Zustand des Windows-Gasts nach den technischen Funktionstests und vor der Regeloptimierung gesichert. Eine Wiederherstellung wurde noch nicht getestet. Der Manager und seine Daten sind nicht Bestandteil dieses Snapshots.
+
+**Offen vor der formalen Evaluation:** Manager-Konfiguration und Standardregelbestand sichern, VM- und Paketstände vervollständigen, tatsächliche Sysmon-Konfiguration kontrollieren, Ground Truth und Alert-Zuordnung definieren, identische Telemetrie für A und B festlegen und einen Pilottest durchführen. Keine Recall-, Precision- oder FPR-Werte werden aus den bisherigen Funktionstests abgeleitet. Die fünf Wiederholungen je Variante bleiben zunächst geplant; ihre Begründung und die Trennung von Entwicklungs- und Evaluationsfällen werden vor der Messung geprüft.
